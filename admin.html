@@ -111,7 +111,7 @@ td .sub{display:block;font-size:11px;color:var(--mute);margin-top:2px}
     <img src="assets/logo.png" alt="The Desyner">
     <h1>Brand Brief Responses</h1>
     <p>Private dashboard. Enter your passcode to continue.</p>
-    <input id="pass" type="text" autocomplete="off" placeholder="Passcode">
+    <input id="pass" type="text" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="Passcode">
     <button onclick="login()">Enter</button>
     <div class="gate-err" id="gateErr"></div>
   </div>
@@ -184,7 +184,9 @@ async function login(){
   let r;
   try{r=await rpc(pass)}
   catch(e){$('gateErr').textContent='Could not reach the database. Check your internet connection and try again.';return}
-  if(r.error){$('gateErr').textContent='Wrong passcode. Try again.';return}
+  const msg=String((r.data&&r.data.message)||'');
+  if(msg.includes('bad passcode')){$('gateErr').textContent='Wrong passcode. Try again.';return}
+  if(!r.ok||!Array.isArray(r.data)){$('gateErr').textContent='The database returned an error ('+(msg||('HTTP '+r.status))+'). Try again in a moment.';return}
   sessionStorage.setItem('bbAdmin',pass);
   boot();
 }
@@ -201,12 +203,13 @@ async function load(){
   let r=null;
   try{r=await rpc(pass)}
   catch(e){r={ok:false,status:0,data:{message:'network error reaching the database'}}}
-  if(r.status===404||(r.error&&String(r.error.message||'').includes('bad passcode'))){logout();return}
+  const lmsg=String((r.data&&r.data.message)||'');
+  if(lmsg.includes('bad passcode')||r.status===404){logout();return}
   if(r.ok&&Array.isArray(r.data)){
     data=r.data;loadTries=0;
     const le=$('loadErr');if(le)le.style.display='none';
   }else{
-    const detail=(r.data&&r.data.message)?r.data.message:('HTTP '+r.status);
+    const detail=lmsg||('HTTP '+r.status);
     if(data.length===0&&loadTries<2){loadTries++;setTimeout(load,4000)}
     showLoadErr('Could not load responses ('+detail+'). '+(data.length?'Showing previously loaded data.':'Check your internet connection, then hit Refresh. If this keeps appearing, tell Fo what it says.'));
   }
