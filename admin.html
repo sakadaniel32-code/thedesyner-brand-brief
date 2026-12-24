@@ -53,11 +53,13 @@ td .sub{display:block;font-size:11px;color:var(--mute);margin-top:2px}
 .view{font-family:'DM Mono',monospace;font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:var(--ember);background:none;border:none}
 .empty{padding:48px;text-align:center;color:var(--mute);font-size:14px}
 /* modal */
-#modal{position:fixed;inset:0;background:rgba(10,10,10,.45);display:none;z-index:40;padding:24px;overflow-y:auto}
+#modal{position:fixed;inset:0;background:rgba(10,10,10,.8);display:none;z-index:40;padding:24px;overflow-y:auto;-webkit-overflow-scrolling:touch}
 #modal.open{display:flex}
-.sheet{background:var(--paper);border-radius:16px;max-width:720px;width:100%;margin:24px auto;padding:36px 36px 44px;position:relative}
+.sheet{background:var(--paper);border-radius:16px;max-width:720px;width:100%;margin:24px auto;padding:36px 36px 44px;position:relative;box-shadow:0 30px 70px rgba(10,10,10,.5)}
 .sheet .close{position:absolute;top:16px;right:16px;background:none;border:none;font-size:22px;color:var(--mute);line-height:1}
 .sheet .close:hover{color:var(--ember)}
+.pdfbtn{display:inline-block;margin:2px 0 20px;background:none;border:1px solid var(--ember);color:var(--ember);font-family:'DM Mono',monospace;font-size:10px;letter-spacing:.12em;text-transform:uppercase;padding:9px 18px;border-radius:999px}
+.pdfbtn:active,.pdfbtn:hover{background:var(--ember);color:var(--ink)}
 .sheet .mono-tag{font-family:'DM Mono',monospace;font-size:10px;letter-spacing:.15em;text-transform:uppercase;color:var(--ember);margin-bottom:10px}
 .sheet h2{font-weight:300;font-size:30px;letter-spacing:-.03em}
 .sheet .who{font-family:'DM Mono',monospace;font-size:11px;color:var(--mute);margin:10px 0 26px;letter-spacing:.05em}
@@ -244,8 +246,9 @@ function fmtDate(s){
 }
 function closeModal(){$('modal').classList.remove('open')}
 function frow(label,val){return val?`<div class="frow"><span class="fl">${label}</span><div class="fv">${esc(val)}</div></div>`:''}
+let cur=null;
 function show(id){
-  const d=data.find(x=>x.id===id);if(!d)return;
+  const d=data.find(x=>x.id===id);if(!d)return;cur=d;
   const scales=[
     ['scale_serious_playful','Serious','Playful'],
     ['scale_traditional_modern','Traditional','Modern'],
@@ -267,6 +270,7 @@ function show(id){
     <div class="mono-tag">Client Brief</div>
     <h2>${esc(d.business_name||d.full_name)}</h2>
     <div class="who">${esc(d.full_name||'')} &middot; ${esc(d.role||'')} &middot; ${esc(fmtDate(d.created_at))}${d.email?` &middot; <a href="mailto:${esc(d.email)}" style="color:var(--ember)">${esc(d.email)}</a>`:''}${d.phone?` &middot; <a href="tel:${esc(d.phone)}" style="color:var(--ember)">${esc(d.phone)}</a>`:''}</div>
+    <button class="pdfbtn" onclick="downloadPDF()">Download PDF</button>
     <div class="fgroup"><h3>01 &middot; About</h3>${frow('Business',d.business_name)}${frow('Industry',d.industry)}${frow('One-liner',d.one_liner)}${frow('About the business',d.business_description)}</div>
     <div class="fgroup"><h3>02 &middot; Brand core</h3>${frow('Vision',d.vision)}${frow('Mission',d.mission)}${frow('Why they exist',d.why_exist)}${frow('Core values',d.core_values)}</div>
     <div class="fgroup"><h3>03 &middot; Audience</h3>${frow('Target audience',d.target_audience)}${frow('How customers should feel',d.customer_feeling)}${frow('Competitors',d.competitors)}</div>
@@ -275,6 +279,53 @@ function show(id){
     ${customBlock(d)}
     <div class="fgroup"><h3>06 &middot; Extra</h3>${frow('Final notes',d.final_notes)}${frow('How they found us',d.referral)}</div>`;
   $('modal').classList.add('open');
+}
+
+async function downloadPDF(){
+  const d=cur;if(!d)return;
+  if(!questions.length){
+    try{const r=await fetch(SUPABASE_URL+'/rest/v1/rpc/admin_list_questions',{method:'POST',headers:{'apikey':ANON,'Authorization':'Bearer '+ANON,'Content-Type':'application/json'},body:JSON.stringify({p_passcode:pass})});const j=await r.json();if(Array.isArray(j))questions=j;}catch(e){}
+  }
+  const pf=(l,v)=>v?'<div class="f"><em>'+esc(l)+'</em><p>'+esc(v)+'</p></div>':'';
+  const dots=v=>{const n=+v||3;let o='';for(let i=1;i<=5;i++)o+='<span class="'+(i<=n?'on':'off')+'">&#9679;</span> ';return '<span class="dots">'+o+'</span>'};
+  const scaleRow=(l,rk,rl,v)=>'<div class="f"><em>'+esc(l)+'</em><p>'+rl+' '+dots(v)+' '+esc(rk)+'</p></div>';
+  const pers=(Array.isArray(d.personality)&&d.personality.length)?'<div class="f"><em>Personality</em><p>'+d.personality.map(esc).join(' &middot; ')+'</p></div>':'';
+  const hex=d.custom_color_hex?'<div class="f"><em>Custom colour</em><p><span class="sw" style="background:'+esc(d.custom_color_hex)+'"></span>'+esc(d.custom_color_hex)+'</p></div>':'';
+  const custom=(function(){const ca=d.custom_answers;if(!ca||typeof ca!=='object')return '';const rows=Object.entries(ca).map(([id,v])=>{const q=(questions||[]).find(x=>x.id===id);return pf(q?q.label:'Extra question',Array.isArray(v)?v.join(', '):v)}).join('');return rows?'<section><h3>07 &middot; Extra questions</h3>'+rows+'</section>':''})();
+  const sec=(t,inner)=>inner?'<section><h3>'+t+'</h3>'+inner+'</section>':'';
+  const html='<!doctype html><html><head><meta charset="utf-8"><title>Brand Brief - '+esc(d.business_name||d.full_name)+'</title>'
+   +'<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">'
+   +'<style>@page{size:A4;margin:16mm 15mm}*{box-sizing:border-box}body{font-family:"DM Sans",sans-serif;color:#0A0A0A;font-size:10.5pt;line-height:1.55;margin:0}'
+   +'.bar{border-bottom:2px solid #0A0A0A;padding-bottom:10px;margin-bottom:4px;display:flex;justify-content:space-between;align-items:baseline}'
+   +'.brand{font-family:"DM Mono",monospace;font-size:9pt;letter-spacing:.22em;text-transform:uppercase;font-weight:500}'
+   +'.conf{font-family:"DM Mono",monospace;font-size:7.5pt;letter-spacing:.15em;text-transform:uppercase;color:#6B6B6B;text-align:right}'
+   +'h1{font-size:24pt;font-weight:300;letter-spacing:-.02em;margin:10px 0 4px}'
+   +'.who{font-family:"DM Mono",monospace;font-size:8pt;color:#6B6B6B;letter-spacing:.04em;margin-bottom:16px}'
+   +'section{border-top:1px solid #E8E6E1;padding-top:10px;margin-top:16px}'
+   +'h3{font-family:"DM Mono",monospace;font-size:8pt;letter-spacing:.18em;text-transform:uppercase;color:#6B6B6B;margin:0 0 8px}'
+   +'.f{margin-bottom:9px}.f em{display:block;font-style:normal;font-family:"DM Mono",monospace;font-size:7.5pt;letter-spacing:.13em;text-transform:uppercase;color:#6B6B6B;margin-bottom:2px}'
+   +'.f p{margin:0;white-space:pre-wrap;word-break:break-word}'
+   +'.dots{font-family:"DM Mono",monospace;letter-spacing:2px}.on{color:#F05E1C}.off{color:#D8D5D0}'
+   +'.sw{display:inline-block;width:10px;height:10px;border:1px solid #E8E6E1;vertical-align:-1px;margin-right:5px}'
+   +'footer{border-top:1px solid #E8E6E1;margin-top:24px;padding-top:10px;font-family:"DM Mono",monospace;font-size:7.5pt;letter-spacing:.1em;text-transform:uppercase;color:#6B6B6B;display:flex;justify-content:space-between}'
+   +'.noprint{border:1px solid #E8E6E1;border-radius:10px;text-align:center;padding:16px;margin:16px auto;max-width:520px;font-family:"DM Mono",monospace;font-size:9.5pt}.noprint button{font-family:inherit;padding:10px 18px;border:1px solid #0A0A0A;background:#0A0A0A;color:#fff;border-radius:999px;margin-left:8px}'
+   +'@media print{.noprint{display:none}}</style></head><body>'
+   +'<div class="noprint">Saving as PDF? If the print panel did not open, <button onclick="window.print()">tap here</button> then choose "Save as PDF".</div>'
+   +'<div class="bar"><span class="brand">The Desyner</span><span class="conf">Client Brand Brief &middot; Confidential</span></div>'
+   +'<h1>'+esc(d.business_name||d.full_name)+'</h1>'
+   +'<div class="who">'+esc(d.full_name||'')+' &middot; '+esc(d.role||'')+' &middot; Received '+esc(fmtDate(d.created_at))+(d.email?' &middot; '+esc(d.email):'')+(d.phone?' &middot; '+esc(d.phone):'')+'</div>'
+   +sec('01 &middot; About',pf('Business',d.business_name)+pf('Industry',d.industry)+pf('One-liner',d.one_liner)+pf('About the business',d.business_description))
+   +sec('02 &middot; Brand core',pf('Vision',d.vision)+pf('Mission',d.mission)+pf('Why they exist',d.why_exist)+pf('Core values',d.core_values))
+   +sec('03 &middot; Audience',pf('Target audience',d.target_audience)+pf('How customers should feel',d.customer_feeling)+pf('Competitors',d.competitors))
+   +sec('04 &middot; Personality',pers+scaleRow('Serious to Playful','Playful','Serious',d.scale_serious_playful)+scaleRow('Traditional to Modern','Modern','Traditional',d.scale_traditional_modern)+scaleRow('Minimal to Expressive','Expressive','Minimal',d.scale_minimal_expressive)+scaleRow('Accessible to Premium','Premium','Accessible',d.scale_accessible_premium)+scaleRow('Local to Global','Global','Local',d.scale_local_global)+pf('If the brand were a person',d.brand_as_person)+pf('Brand voice',d.brand_voice))
+   +sec('05 &middot; Visual',pf('Visual style',d.visual_style)+hex+pf('Preferred colours',d.preferred_colors)+pf('Colours to avoid',d.colors_to_avoid)+pf('Brand references',d.brand_references)+pf('Visual links',d.visual_links))
+   +custom
+   +sec('06 &middot; Extra',pf('Final notes',d.final_notes)+pf('How they found us',d.referral))
+   +'<footer><span>Prepared by The Desyner &middot; Zyner Limited</span><span>Generated '+esc(fmtDate(new Date().toISOString()))+'</span></footer>'
+   +'<scr'+'ipt>window.addEventListener("load",function(){setTimeout(function(){window.print()},400)});</scr'+'ipt></body></html>';
+  const w=window.open('','_blank');
+  if(w){w.document.open();w.document.write(html);w.document.close()}
+  else{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([html],{type:'text/html'}));a.download='brand-brief-'+String(d.business_name||d.full_name||'client').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')+'.html';a.click()}
 }
 function showTab(t){
   $('rView').style.display=t==='resp'?'block':'none';
