@@ -113,7 +113,7 @@ td .sub{display:block;font-size:11px;color:var(--mute);margin-top:2px}
     <img src="assets/logo.png" alt="The Desyner">
     <h1>Brand Brief Responses</h1>
     <p>Private dashboard. Enter your passcode to continue.</p>
-    <input id="pass" type="text" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="Passcode">
+    <input id="pass" type="password" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="Passcode">
     <button onclick="login()">Enter</button>
     <div class="gate-err" id="gateErr"></div>
   </div>
@@ -177,7 +177,7 @@ const COLS=['created_at','custom_answers','full_name','role','email','phone','bu
 let data=[],pass='';
 const $=id=>document.getElementById(id);
 
-function esc(s){return String(s??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')}
+function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 
 async function login(){
   pass=$('pass').value.trim();
@@ -213,7 +213,7 @@ async function load(){
   }else{
     const detail=lmsg||('HTTP '+r.status);
     if(data.length===0&&loadTries<2){loadTries++;setTimeout(load,4000)}
-    showLoadErr('Could not load responses ('+detail+'). '+(data.length?'Showing previously loaded data.':'Check your internet connection, then hit Refresh. If this keeps appearing, tell Fo what it says.'));
+    showLoadErr('Could not load responses ('+detail+'). '+(data.length?'Showing previously loaded data.':'Check your internet connection, then hit Refresh. If this keeps appearing, copy this message and report it.'));
   }
   render();
 }
@@ -224,7 +224,7 @@ function showLoadErr(msg){
 }
 function boot(){
   $('gate').style.display='none';$('app').style.display='block';
-  load();
+  load();loadQ();
 }
 function render(){
   const q=$('q').value.trim().toLowerCase();
@@ -245,7 +245,7 @@ function fmtDate(s){
   return new Date(s).toLocaleString('en-GB',{day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit',hour12:true});
 }
 function closeModal(){$('modal').classList.remove('open')}
-function frow(label,val){return val?`<div class="frow"><span class="fl">${label}</span><div class="fv">${esc(val)}</div></div>`:''}
+function frow(label,val){return val?`<div class="frow"><span class="fl">${esc(label)}</span><div class="fv">${esc(val)}</div></div>`:''}
 let cur=null;
 function show(id){
   const d=data.find(x=>x.id===id);if(!d)return;cur=d;
@@ -373,7 +373,14 @@ function customBlock(d){
 }
 function downloadCSV(){
   const head=COLS;
-  const q=v=>{v=v==null?'':Array.isArray(v)?v.join(' | '):String(v);return '"'+v.replace(/"/g,'""')+'"'};
+  const q=v=>{
+    if(v==null)v='';
+    else if(Array.isArray(v))v=v.join(' | ');
+    else if(typeof v==='object')v=Object.entries(v).map(([id,a])=>((questions||[]).find(x=>x.id===id)?(questions.find(x=>x.id===id).label):'Extra question')+': '+[].concat(a).join(', ')).join(' | ');
+    v=String(v);
+    if(/^[=+\-@\t\r]/.test(v))v="'"+v;
+    return '"'+v.replace(/"/g,'""')+'"';
+  };
   const csv='\ufeff'+head.join(',')+'\n'+data.map(d=>head.map(c=>q(d[c])).join(',')).join('\n');
   const a=document.createElement('a');
   a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));
