@@ -138,6 +138,7 @@ td .sub{display:block;font-size:11px;color:var(--mute);margin-top:2px}
       <button class="btn" onclick="load()">Refresh</button>
       <button class="btn primary" onclick="downloadCSV()">Download CSV</button>
     </div>
+    <div id="loadErr" style="display:none;background:#FDF3EC;border:1px solid var(--ember);color:#7A3A10;padding:12px 16px;border-radius:8px;font-size:13px;line-height:1.5;margin-bottom:18px"></div>
     <table>
       <thead><tr><th>Received</th><th>Name</th><th>Business</th><th>Email</th><th></th></tr></thead>
       <tbody id="rows"></tbody>
@@ -180,7 +181,9 @@ async function login(){
   pass=$('pass').value.trim();
   if(!pass){$('gateErr').textContent='Enter your passcode.';return}
   $('gateErr').textContent='Checking…';
-  const r=await rpc(pass);
+  let r;
+  try{r=await rpc(pass)}
+  catch(e){$('gateErr').textContent='Could not reach the database. Check your internet connection and try again.';return}
   if(r.error){$('gateErr').textContent='Wrong passcode. Try again.';return}
   sessionStorage.setItem('bbAdmin',pass);
   boot();
@@ -193,11 +196,26 @@ function rpc(p){
     body:JSON.stringify({p_passcode:p})
   }).then(r=>r.json().then(j=>({ok:r.ok,status:r.status,data:j})));
 }
+let loadTries=0;
 async function load(){
-  const r=await rpc(pass);
+  let r=null;
+  try{r=await rpc(pass)}
+  catch(e){r={ok:false,status:0,data:{message:'network error reaching the database'}}}
   if(r.status===404||(r.error&&String(r.error.message||'').includes('bad passcode'))){logout();return}
-  data=Array.isArray(r.data)?r.data:[];
+  if(r.ok&&Array.isArray(r.data)){
+    data=r.data;loadTries=0;
+    const le=$('loadErr');if(le)le.style.display='none';
+  }else{
+    const detail=(r.data&&r.data.message)?r.data.message:('HTTP '+r.status);
+    if(data.length===0&&loadTries<2){loadTries++;setTimeout(load,4000)}
+    showLoadErr('Could not load responses ('+detail+'). '+(data.length?'Showing previously loaded data.':'Check your internet connection, then hit Refresh. If this keeps appearing, tell Fo what it says.'));
+  }
   render();
+}
+function showLoadErr(msg){
+  const le=$('loadErr');if(!le)return;
+  le.textContent=msg;
+  le.style.display='block';
 }
 function boot(){
   $('gate').style.display='none';$('app').style.display='block';
